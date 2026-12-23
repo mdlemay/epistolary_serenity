@@ -1,0 +1,153 @@
+= Epistolary Serenity
+:toc:
+:toclevels: 2
+
+WARNING: Not all features of the app have even been tested yet.
+
+image::docs/epistolary-serenity.jpg[Epistolary Serenity: a laptop showing the app, a printed BRIC landscape collage, and an envelope]
+
+Epistolary Serenity is a desktop app for preparing printed photo collages. The app helps to alleviate the burden of picking the best photos to represent the top events in a given time period and arranging them into a two-page collage.
+
+It scans photo folders, groups pictures into activities, and helps you pick photos for both sides of an 8.5 x 11 inch sheet. Layouts keep each photo's full frame. The finished collage exports as an editable PowerPoint file. Optional Ollama analysis can rank activities, score photos, write captions, and refine the printed layout. The app runs on Windows, macOS, and Linux.
+
+== Features
+
+* Scans one or more photo folders, including HEIC, and groups pictures into activities by time and place.
+* Lets you browse activities, preview a photo before selecting it, and review every current pick on a separate tab.
+* Sorts activities by rank or date, and highlights activities that already have a selected photo.
+* Builds a two-page collage in portrait or landscape, with an optional title, and keeps each photo uncropped.
+* Lays out each page with BRIC, which splits the page recursively and solves for photo sizes that keep aspect ratios and gutters.
+* With *AI Refine Layout*, estimates the main subject in each selected photo and asks for a larger printed photo when a subject is small, so those subjects can appear at more similar sizes. The photo files stay unchanged.
+* Suggests a photo quota for each activity and can auto-pick photos to match it.
+* Saves and restores a project with picks, captions, AI results, and the collage layout.
+* Exports an editable PowerPoint file with caption overlays.
+* Optionally uses Ollama to name and rank activities, score photos, and write captions.
+
+== Requirements
+
+* Windows, macOS, or Linux with a desktop session
+* Python 3.12 or later
+* Optional: a local or remote https://ollama.com/[Ollama] server with a vision model
+
+On Linux, Qt also needs the usual desktop libraries for the installed PySide6 build, such as the X11 or Wayland platform plugins.
+
+The photo files stay where they are. The app reads them and does not rewrite them.
+
+== Run
+
+From the project folder on Windows:
+
+[source,bat]
+----
+run.bat
+----
+
+On macOS or Linux:
+
+[source,bash]
+----
+chmod +x run.sh
+./run.sh
+----
+
+The launcher creates `.venv`, installs the packages in `requirements.txt`, and starts the app. You can also pass photo folders:
+
+[source,bat]
+----
+run.bat "D:\Photos\2026"
+----
+
+[source,bash]
+----
+./run.sh "$HOME/Photos/2026"
+----
+
+To run the app without the launcher on Windows:
+
+[source,powershell]
+----
+.\.venv\Scripts\python.exe -m app.main
+----
+
+On macOS or Linux:
+
+[source,bash]
+----
+.venv/bin/python -m app.main
+----
+
+== Use the app
+
+. Click *Add Folder...* and choose one or more photo folders.
+. Choose the target photo count, page orientation, and whether to include a title. The year filter starts on *All Years*, so every photo from the selected folders stays available. Choose a year only when you want to limit the collage to that year.
+. Browse activities on the left. Activities with at least one selected photo are highlighted.
+. Click a photo to preview it. Select photos from the preview or the photo grid.
+. Review the current picks on the *Selected Photos* tab.
+. Click *Export PPTX...* to write the two-page collage.
+
+Activities can be sorted from highest rank to lowest rank, or by date. Hovering a photo shows its preview and caption.
+
+*Auto-Pick Suggested* selects photos for each activity from the suggested quota. After AI analysis, that choice prefers the higher-scored photos.
+
+== Save and restore a project
+
+*Save Project...* writes a `.collage.json` file with the photo picks, captions, AI results, and two-page layout. *Restore Project...* opens that file without rescanning the original folders.
+
+The project stores paths to the original images. It does not embed the photos, and it does not track edits made later in PowerPoint.
+
+Closing the window with unsaved changes offers *Save*, *Discard*, or *Cancel*. If saving fails, or you cancel the file picker, the project stays open.
+
+Export uses the saved photo positions until you change the selected photos or the page geometry.
+
+== Layout
+
+The ordinary layout places uncropped photos with BRIC. BRIC lays out one page at a time. It represents a layout as a binary tree of cuts. A vertical cut places two groups of photos side by side with the same height. A horizontal cut stacks them with the same width. For each tree, the app solves a linear system for the photo widths, which fixes every photo's size and position while preserving aspect ratios and gutters. The search adds photos in date order and keeps the best few trees at each step.
+
+The app tries several chronological page splits, including splits that fall in a time gap, and keeps the result that fills the pages without putting almost all of the photos on one side. Nearby dates stay together. If BRIC cannot place a split, the app falls back to a row-and-mosaic planner.
+
+Turn off *Include title* to let photos use the top of the front page. Older projects whose photo slots required cropping are laid out again when they are saved or exported.
+
+== Optional AI analysis
+
+*AI Analyze (Ollama)...* connects to the Ollama host and model you configure. The analysis can name and rank activities, score photos, and suggest captions. A local prefilter can skip near-duplicate or low-quality photos before the vision model sees them.
+
+Ollama is optional. Ordinary export works without it.
+
+== AI layout refinement
+
+With two or more photos selected, *AI Refine Layout* asks the configured Ollama model to estimate the main subject in each photo: a face, an object detail, or the height of important text. A smaller subject asks for a larger printed photo, so the subjects can appear at more similar sizes. Those target areas are passed to BRIC as relative sizes, not as hard constraints. The search then scores a tree by how closely the printed areas match those targets and by whether any photo became too small.
+
+If no refined split can be placed, the app keeps the ordinary layout.
+
+Photos stay uncropped, and the source files are not changed. Subject-size estimates are capped at both ends so a tiny face in a group photo, or a tiny detail in a landscape, does not force an extreme enlargement.
+
+The app reuses measurements for unchanged photos during the session. *Export AI Layout* writes the refined positions. If you change the selected photos or the page geometry, export asks before using a different layout. Save the project to keep those positions after a restart.
+
+== Tests
+
+On Windows:
+
+[source,powershell]
+----
+.\.venv\Scripts\python.exe -m pytest
+----
+
+On macOS or Linux:
+
+[source,bash]
+----
+.venv/bin/python -m pytest
+----
+
+== Code map
+
+* `app/main.py` starts the desktop window.
+* `app/scanner.py` reads photo metadata. `app/clustering.py` groups photos into activities.
+* `app/layout_engine.py` builds the ordinary uncropped two-page layout. `app/bric_layout.py` places the photos, and `app/subject_layout.py` chooses page splits and target printed areas.
+* `app/layout_refinement.py` measures subject sizes with Ollama and asks for a subject-balanced BRIC layout.
+* `app/collage_project.py` saves and restores a project. `app/pptx_exporter.py` writes the PowerPoint file.
+* `app/ui/` contains the window, photo grid, and caption preview.
+
+== License
+
+This project is licensed under the MIT License. See link:LICENSE[LICENSE].
